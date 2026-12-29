@@ -1,0 +1,16 @@
+# 소리받기 음성 대화 시연
+
+Windows의 NVIDIA GPU에서 Whisper Small이 최대 30초의 한국어 음성을 받아쓰고 Qwen3-4B-Instruct-2507이 대화 기록을 참고해 답합니다. 브라우저는 마이크 녹음, 화면 표시 및 선택한 경우 기기에 설치된 한국어 음성으로 읽기를 담당합니다.
+
+## Windows에서 시작하기
+
+이미 설치한 PC에서는 `%LOCALAPPDATA%\SoriVoice\voice-demo`에서 `start-demo.cmd`를 실행합니다. 콘솔에 `Application startup complete`가 보이면 로컬 주소 http://127.0.0.1:7861 에서 대화할 수 있습니다. 이어서 별도 창에서 `share-demo.cmd`를 실행하면 Cloudflare가 공개 HTTPS 주소를 출력합니다. 시연 중 두 창과 PC를 켜 두세요. 터널을 다시 시작하면 주소가 바뀝니다.
+
+새 PC에서는 CUDA를 지원하는 NVIDIA 드라이버, Python 3.11 x64 및 cloudflared가 필요합니다. 다음 명령은 Python 환경에 GPU 런타임과 웹 서버 패키지를 설치합니다. 이 환경의 python과 cloudflared를 PATH에서 실행할 수 있게 한 뒤 위 두 스크립트를 실행하세요.
+
+```powershell
+python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+python -m pip install -r requirements.txt
+```
+
+첫 실행 시 models.py가 [Whisper](https://huggingface.co/openai/whisper-small)와 [Qwen](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507)의 지정된 리비전을 models 폴더에 받습니다. 이후에는 로컬 가중치를 사용합니다. 음성은 메모리에서 처리하며 대화 기록은 각 탭에서 관리합니다. 시연 링크에 접속한 사람이 질문을 보낼 수 있습니다. [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
