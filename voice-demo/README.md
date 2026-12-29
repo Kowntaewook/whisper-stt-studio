@@ -1,6 +1,6 @@
 # 소리받기 음성 대화 시연
 
-Windows의 NVIDIA GPU에서 Whisper Small이 최대 30초의 한국어 음성을 받아쓰고 Qwen3-4B-Instruct-2507이 대화 기록을 참고해 답합니다. 브라우저는 마이크 녹음, 화면 표시 및 선택한 경우 기기에 설치된 한국어 음성으로 읽기를 담당합니다.
+Windows의 NVIDIA GPU에서 Whisper large-v3 (FP16)이 최대 30초의 한국어 음성을 받아쓰고 Qwen3-14B (NF4 4비트)이 대화 기록을 참고해 답합니다. 브라우저는 마이크 녹음, 화면 표시 및 선택한 경우 기기에 설치된 한국어 음성으로 읽기를 담당합니다.
 
 ## Windows에서 시작하기
 
@@ -15,4 +15,4 @@ python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/
 python -m pip install -r requirements.txt
 ```
 
-첫 실행 시 models.py가 [Whisper](https://huggingface.co/openai/whisper-small)와 [Qwen](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507)의 지정된 리비전을 models 폴더에 받습니다. 이후에는 로컬 가중치를 사용합니다. 음성은 메모리에서 처리하며 대화 기록은 각 탭에서 관리합니다. 시연 링크에 접속한 사람이 질문을 보낼 수 있습니다. [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+첫 설치 때는 새 가중치를 위해 디스크 여유 공간 약 31GiB가 필요합니다. 대화 모델은 로딩할 때 4비트로 변환하고, 입력과 답변을 합쳐 최대 4,096토큰을 사용합니다. 첫 실행 시 models.py가 [Whisper](https://huggingface.co/openai/whisper-large-v3)와 [Qwen](https://huggingface.co/Qwen/Qwen3-14B)의 지정된 리비전을 models 폴더에 받습니다. 이후에는 로컬 가중치를 사용합니다. 음성은 메모리에서 처리하며 대화 기록은 각 탭에서 관리합니다. 시연 링크에 접속한 사람이 질문을 보낼 수 있습니다. [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)

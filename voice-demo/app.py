@@ -17,10 +17,13 @@ import torch
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
-from transformers import AutoModelForCausalLM, AutoTokenizer, WhisperForConditionalGeneration, WhisperProcessor
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, WhisperForConditionalGeneration, WhisperProcessor
+from models import MODELS, model_dir
 
-STT = "openai/whisper-small"
-CHAT = "Qwen/Qwen3-4B-Instruct-2507"
+STT = MODELS["stt"]["repo"]
+CHAT = MODELS["chat"]["repo"]
+CHAT_CONTEXT = 4096
+REPLY_TOKENS = 192
 RATE = 16000
 MAX_SECONDS = 30
 lock = asyncio.Lock()
@@ -30,12 +33,23 @@ async def lifespan(app):
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA unavailable. Check the GPU driver and the CUDA build of PyTorch.")
     print("GPU:", torch.cuda.get_device_name(0), flush=True)
-    stt_dir = ROOT / "models" / "whisper"
-    chat_dir = ROOT / "models" / "qwen"
+    stt_dir = model_dir("stt")
+    chat_dir = model_dir("chat")
+    quantization = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_use_double_quant=True,
+        bnb_4bit_compute_dtype=torch.float16,
+    )
+    app.state.tokenizer = AutoTokenizer.from_pretrained(chat_dir, local_files_only=True)
+    app.state.chat = AutoModelForCausalLM.from_pretrained(
+        chat_dir, dtype=torch.float16, quantization_config=quantization,
+        device_map={"": 0}, use_safetensors=True, local_files_only=True,
+    ).eval()
     app.state.proc = WhisperProcessor.from_pretrained(stt_dir)
-    app.state.stt = WhisperForConditionalGeneration.from_pretrained(stt_dir, torch_dtype=torch.float16, use_safetensors=True).to("cuda").eval()
-    app.state.tokenizer = AutoTokenizer.from_pretrained(chat_dir)
-    app.state.chat = AutoModelForCausalLM.from_pretrained(chat_dir, torch_dtype=torch.float16, use_safetensors=True).to("cuda").eval()
+    app.state.stt = WhisperForConditionalGeneration.from_pretrained(
+        stt_dir, dtype=torch.float16, device_map={"": 0}, use_safetensors=True, local_files_only=True,
+    ).eval()
     print("Both models loaded on CUDA.", flush=True)
     yield
 
@@ -47,7 +61,14 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"ready": True, "device": torch.cuda.get_device_name(0), "stt": STT, "chat": CHAT}
+    gib = 1024**3
+    return {
+        "ready": True, "device": torch.cuda.get_device_name(0), "stt": STT, "chat": CHAT,
+        "stt_precision": "FP16", "chat_precision": "NF4",
+        "cuda_allocated_gib": round(torch.cuda.memory_allocated() / gib, 2),
+        "cuda_peak_allocated_gib": round(torch.cuda.max_memory_allocated() / gib, 2),
+        "gpu_total_gib": round(torch.cuda.get_device_properties(0).total_memory / gib, 2),
+    }
 
 async def limited_body(request, limit):
     data = bytearray()
@@ -96,9 +117,18 @@ def hear(data):
 def answer(messages):
     tok = app.state.tokenizer
     system = {"role":"system","content":"한국어 음성 대화 도우미입니다. 질문에 정확하게 답하고 보통 한두 문장으로 자연스럽게 말하세요."}
-    prompt = tok.apply_chat_template([system, *messages], tokenize=False, add_generation_prompt=True)
-    inputs = tok(prompt, return_tensors="pt").to("cuda")
-    result = app.state.chat.generate(**inputs, max_new_tokens=192, do_sample=False)
+    while True:
+        inputs = tok.apply_chat_template(
+            [system, *messages], add_generation_prompt=True, enable_thinking=False,
+            tokenize=True, return_tensors="pt", return_dict=True,
+        )
+        if inputs.input_ids.size(1) + REPLY_TOKENS <= CHAT_CONTEXT:
+            break
+        if len(messages) == 1:
+            raise HTTPException(422, "질문을 조금 줄여서 다시 보내 주세요.")
+        messages = messages[2:]
+    inputs = inputs.to("cuda")
+    result = app.state.chat.generate(**inputs, max_new_tokens=REPLY_TOKENS, do_sample=False)
     return tok.decode(result[0, inputs.input_ids.size(1):], skip_special_tokens=True).strip()
 
 @app.post("/api/listen")
