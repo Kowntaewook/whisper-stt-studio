@@ -4,7 +4,9 @@ Windows의 NVIDIA GPU에서 Whisper Small이 최대 30초의 한국어 음성을
 
 ## Windows에서 시작하기
 
-이미 설치한 PC에서는 `%LOCALAPPDATA%\SoriVoice\voice-demo`에서 `start-demo.cmd`를 실행합니다. 콘솔에 `Application startup complete`가 보이면 로컬 주소 http://127.0.0.1:7861 에서 대화할 수 있습니다. 이어서 별도 창에서 `share-demo.cmd`를 실행하면 Cloudflare가 공개 HTTPS 주소를 출력합니다. 시연 중 두 창과 PC를 켜 두세요. 터널을 다시 시작하면 주소가 바뀝니다.
+이미 설치한 PC에서는 `%LOCALAPPDATA%\SoriVoice\voice-demo`에서 `start-demo.cmd`를 실행합니다. 콘솔에 `Application startup complete`가 보이면 로컬 주소 http://127.0.0.1:7861 에서 대화할 수 있습니다. 별도 창에서 `share-demo.cmd`를 실행하고 표시된 HTTPS 주소를 여세요. 시연 중에는 두 창과 PC를 켜 두세요.
+
+이 PC에서는 기존 터널 연결 정보를 사용합니다. 새 PC에서는 실행할 때마다 임시 주소를 발급받습니다. 기존 임시 주소가 만료되면 새 터널 발급이 필요합니다. Windows의 `%LOCALAPPDATA%\SoriVoice\tunnel`에는 연결용 자격 증명이 있으므로 이 폴더는 비공개로 보관하세요.
 
 새 PC에서는 CUDA를 지원하는 NVIDIA 드라이버, Python 3.11 x64 및 cloudflared가 필요합니다. 다음 명령은 Python 환경에 GPU 런타임과 웹 서버 패키지를 설치합니다. 이 환경의 python과 cloudflared를 PATH에서 실행할 수 있게 한 뒤 위 두 스크립트를 실행하세요.
 
