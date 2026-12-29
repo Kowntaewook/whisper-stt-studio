@@ -16,6 +16,7 @@ def model_dir(role):
 
 def download(job):
     target, url, size = job
+    target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_suffix(target.suffix + ".part")
     print("Downloading", target.parents[1].name, target.name, flush=True)
     subprocess.run([

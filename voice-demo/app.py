@@ -15,10 +15,11 @@ import av
 import numpy as np
 import torch
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from starlette.concurrency import run_in_threadpool
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, WhisperForConditionalGeneration, WhisperProcessor
 from models import MODELS, model_dir
+from speech import KoreanSpeech
 
 STT = MODELS["stt"]["repo"]
 CHAT = MODELS["chat"]["repo"]
@@ -27,6 +28,7 @@ REPLY_TOKENS = 192
 RATE = 16000
 MAX_SECONDS = 30
 lock = asyncio.Lock()
+speech_lock = asyncio.Lock()
 
 @asynccontextmanager
 async def lifespan(app):
@@ -51,6 +53,7 @@ async def lifespan(app):
         stt_dir, dtype=torch.float16, device_map={"": 0}, use_safetensors=True, local_files_only=True,
     ).eval()
     print("Both models loaded on CUDA.", flush=True)
+    app.state.speech = KoreanSpeech()
     yield
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -65,6 +68,7 @@ def health():
     return {
         "ready": True, "device": torch.cuda.get_device_name(0), "stt": STT, "chat": CHAT,
         "stt_precision": "FP16", "chat_precision": "NF4",
+        "tts": MODELS["tts"]["repo"], "tts_device": "cpu",
         "cuda_allocated_gib": round(torch.cuda.memory_allocated() / gib, 2),
         "cuda_peak_allocated_gib": round(torch.cuda.max_memory_allocated() / gib, 2),
         "gpu_total_gib": round(torch.cuda.get_device_properties(0).total_memory / gib, 2),
@@ -154,6 +158,22 @@ async def chat(request: Request):
         raise HTTPException(429, "GPU가 사용 중입니다. 잠시 후 다시 시도하세요.")
     async with lock:
         return {"text": await run_in_threadpool(answer, messages)}
+
+
+@app.post("/api/speak")
+async def speak(request: Request):
+    try:
+        data = json.loads(await asyncio.wait_for(limited_body(request, 16000), timeout=10))
+    except (ValueError, TimeoutError):
+        raise HTTPException(422, "읽을 문장을 확인해 주세요.")
+    text = data.get("text") if isinstance(data, dict) else None
+    if not isinstance(text, str) or not 0 < len(text.strip()) <= 2000:
+        raise HTTPException(422, "읽을 문장은 2,000자 이내로 입력해 주세요.")
+    if speech_lock.locked():
+        raise HTTPException(429, "다른 답변을 읽는 중입니다. 잠시 후 다시 들어 주세요.")
+    async with speech_lock:
+        audio = await run_in_threadpool(app.state.speech.wav, text.strip())
+    return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 if __name__ == "__main__":
     import uvicorn

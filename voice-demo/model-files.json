@@ -36,5 +36,20 @@
       "tokenizer_config.json": 9732,
       "vocab.json": 2776833
     }
+  },
+  "tts": {
+    "repo": "Supertone/supertonic-2",
+    "revision": "75e6727618a02f323c720cba9478152d4bc16ca4",
+    "files": {
+      "LICENSE": 15007,
+      "config.json": 173,
+      "onnx/duration_predictor.onnx": 1521526,
+      "onnx/text_encoder.onnx": 27431318,
+      "onnx/tts.json": 8699,
+      "onnx/unicode_indexer.json": 262196,
+      "onnx/vector_estimator.onnx": 132471364,
+      "onnx/vocoder.onnx": 101405066,
+      "voice_styles/F1.json": 420050
+    }
   }
 }

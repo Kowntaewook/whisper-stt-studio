@@ -5,10 +5,10 @@
 *{box-sizing:border-box}body{margin:0}main{max-width:840px;margin:auto;padding:24px clamp(16px,4vw,44px) 36px}header,nav,.actions,.turnhead{display:flex;align-items:center;justify-content:space-between;gap:12px}header{border-bottom:1px solid var(--line);padding-bottom:14px}.brand{font-weight:800;letter-spacing:-.03em}#state{font-size:13px;color:#446253}h1{font-size:clamp(34px,6vw,54px);margin:32px 0 8px;letter-spacing:-.04em}p{line-height:1.65;word-break:keep-all}#intro{margin:0 0 24px;color:#486252}.sheet{background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(16px,3vw,28px)}h2{font-size:18px;margin:0}button{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);padding:10px 16px;border-radius:9px;cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,textarea:focus-visible{outline:3px solid #1b7596;outline-offset:2px}.primary{color:white;background:var(--green);border-color:var(--green);font-weight:700}.recording{background:#923d31;border-color:#923d31}.history{max-height:40vh;overflow:auto;margin:14px 0 22px;border-top:1px solid var(--line);scrollbar-gutter:stable}.turn{margin:14px 0;white-space:pre-wrap;overflow-wrap:anywhere}.turnhead{font-size:13px;font-weight:750;margin-bottom:4px}.turn p{margin:3px 0}.empty,#note,footer{color:#496254;font-size:14px}.actions{flex-wrap:wrap;align-items:center}.compose{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:stretch;margin-top:10px}textarea{resize:vertical;font:inherit;line-height:1.5;border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}.small{font-size:13px;padding:7px 12px}#note{min-height:1.5em;margin:10px 0 0}label{font-size:14px}footer{margin-top:14px}#again{font-size:13px}.filepick{cursor:pointer;text-decoration:underline;text-underline-offset:3px}.filepick:focus-within{outline:2px solid var(--green)}.filepick input{position:absolute;width:1px;height:1px;opacity:0}
 @media(max-width:520px){main{padding-top:15px}.actions{gap:12px}.compose{grid-template-columns:1fr}.history{max-height:38vh}}
 </style></head><body><main><header><span class="brand">소리받기</span><span id="state" role="status">서버 연결 중</span></header>
-<h1>음성 대화</h1><p id="intro">한국어로 말하면 받아쓰고 답합니다. 앞서 나눈 내용도 이어서 물어보세요.</p>
+<h1>음성 대화</h1><p id="intro">한국어로 말하면 받아쓰고, 답을 소리 내어 읽습니다. 앞서 나눈 내용도 이어서 물어보세요.</p>
 <section class="sheet"><nav><h2>대화</h2><button class="small" id="reset">새 대화</button></nav>
 <div id="history" class="history" role="log" aria-live="polite"><p class="empty">첫 질문을 녹음하거나 입력하세요.</p></div>
-<div class="actions"><button id="mic" class="primary">녹음 시작</button><label class="filepick">음성 파일 선택<input id="file" type="file" accept="audio/*,.webm,.m4a"></label><label><input id="speak" type="checkbox"> 답변 읽기</label></div>
+<div class="actions"><button id="mic" class="primary">녹음 시작</button><label class="filepick">음성 파일 선택<input id="file" type="file" accept="audio/*,.webm,.m4a"></label><label><input id="speak" type="checkbox" checked> 답변 자동 읽기</label><button class="small" id="replay" hidden>최근 답변 듣기</button></div>
 <p id="note" role="status">한 번에 최대 30초까지 말할 수 있습니다.</p>
 <div class="compose"><textarea id="msg" rows="2" maxlength="2000" aria-label="질문" placeholder="질문을 입력하세요"></textarea><button id="send">보내기</button></div></section>
 <footer><span id="models"></span>음성과 질문은 Cloudflare를 거쳐 시연용 Windows PC에서 처리됩니다. 대화 내용은 이 탭을 닫으면 지워집니다.</footer></main>
@@ -16,13 +16,108 @@
 const el=id=>document.getElementById(id);
 const mic=el('mic'),msg=el('msg'),send=el('send'),note=el('note'),historyBox=el('history');
 let turns=[],busy=false,ready=false,rec=null,timer=null,stream=null;
-function controls(){mic.disabled=!ready||busy;send.disabled=!ready||busy||!!rec||!msg.value.trim();el('file').disabled=!ready||busy||!!rec;el('reset').disabled=busy||!!rec;msg.disabled=busy||!!rec}
+function controls(){mic.disabled=!ready||busy;send.disabled=!ready||busy||!!rec||!msg.value.trim();el('file').disabled=!ready||busy||!!rec;el('reset').disabled=busy||!!rec;msg.disabled=busy||!!rec;replay.disabled=busy||!!rec}
 function show(role,text){historyBox.querySelector('.empty')?.remove();const item=document.createElement('article');item.className='turn';const name=document.createElement('div');name.className='turnhead';name.textContent=role==='user'?'나':'소리받기';const p=document.createElement('p');p.textContent=text;item.append(name,p);historyBox.append(item);historyBox.scrollTop=historyBox.scrollHeight}
 async function call(path,opts){const response=await fetch(path,opts);const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.detail||'서버 응답을 받지 못했습니다. 잠시 후 다시 시도하세요.');return data}
-function speak(text){const synth=window.speechSynthesis;if(!el('speak').checked||!synth)return;const voice=synth.getVoices().find(v=>v.lang.startsWith('ko')&&v.localService);if(!voice){note.textContent='이 기기에 설치된 한국어 읽기 음성이 없습니다.';return}const speech=new SpeechSynthesisUtterance(text);speech.lang='ko-KR';speech.voice=voice;synth.speak(speech)}
-async function ask(text){note.textContent='답변을 작성하고 있습니다…';const query=[...turns.slice(-8),{role:'user',content:text}];const {text:answer}=await call('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(query)});turns=[...query,{role:'assistant',content:answer}];show('user',text);show('assistant',answer);msg.value='';note.textContent='다음 질문을 이어서 말할 수 있습니다.';speak(answer)}
-async function work(task){if(busy)return;busy=true;controls();window.speechSynthesis?.cancel();try{await task()}catch(e){note.textContent=e.message}finally{busy=false;controls()}}
+const autoVoice = el('speak');
+const replay = el('replay');
+let audioContext = null;
+let playing = null;
+let voiceRequest = null;
+let lastReply = '';
+let decodedReply = null;
+
+function unlockSound() {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    if (!audioContext) audioContext = new Audio();
+    if (audioContext.state !== 'running') audioContext.resume().catch(() => {});
+}
+
+function stopReply() {
+    voiceRequest?.abort();
+    voiceRequest = null;
+    if (playing) {
+        playing.onended = null;
+        playing.stop();
+        playing.disconnect();
+        playing = null;
+    }
+    replay.textContent = '최근 답변 듣기';
+}
+
+async function playReply() {
+    stopReply();
+    if (!lastReply) return;
+    if (!audioContext || audioContext.state !== 'running') {
+        note.textContent = '최근 답변 듣기를 눌러 소리를 재생하세요.';
+        return;
+    }
+    const request = new AbortController();
+    voiceRequest = request;
+    try {
+        if (!decodedReply) {
+            note.textContent = '답변 음성을 만들고 있습니다…';
+            replay.textContent = '음성 준비 취소';
+            const r = await fetch('/api/speak', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({text: lastReply}), signal: request.signal,
+            });
+            if (!r.ok) {
+                const info = await r.json().catch(() => ({}));
+                throw Error(info.detail || '음성을 만들지 못했습니다. 최근 답변 듣기를 눌러 다시 시도하세요.');
+            }
+            const buffer = await audioContext.decodeAudioData(await r.arrayBuffer());
+            if (voiceRequest !== request) return;
+            decodedReply = buffer;
+        }
+        const source = audioContext.createBufferSource();
+        source.buffer = decodedReply;
+        source.connect(audioContext.destination);
+        source.onended = () => {
+            source.disconnect();
+            playing = null;
+            replay.textContent = '최근 답변 듣기';
+            note.textContent = '다음 질문을 이어서 말할 수 있습니다.';
+        };
+        playing = source;
+        source.start();
+        replay.textContent = '읽기 중지';
+        note.textContent = '답변을 읽고 있습니다.';
+    } catch (e) {
+        if (!request.signal.aborted) {
+            replay.textContent = '최근 답변 듣기';
+            note.textContent = e.message;
+        }
+    } finally {
+        if (voiceRequest === request) voiceRequest = null;
+    }
+}
+
+replay.onclick = async () => {
+    if (playing || voiceRequest) {
+        stopReply();
+        note.textContent = '음성을 멈췄습니다.';
+        return;
+    }
+    unlockSound();
+    if (audioContext?.state === 'suspended') await audioContext.resume().catch(() => {});
+    await playReply();
+};
+
+autoVoice.onchange = () => {
+    if (autoVoice.checked) unlockSound();
+    else {
+        const active = playing || voiceRequest;
+        stopReply();
+        if (active) note.textContent = '답변 읽기를 껐습니다.';
+    }
+};
+el('file').addEventListener('click', unlockSound);
+window.addEventListener('pagehide', stopReply);
+async function ask(text){note.textContent='답변을 작성하고 있습니다…';const query=[...turns.slice(-8),{role:'user',content:text}];const {text:answer}=await call('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(query)});turns=[...query,{role:'assistant',content:answer}];show('user',text);show('assistant',answer);msg.value='';note.textContent='다음 질문을 이어서 말할 수 있습니다.';stopReply();lastReply=answer;decodedReply=null;replay.hidden=false;if(autoVoice.checked)void playReply()}
+async function work(task){if(busy)return;busy=true;controls();stopReply();try{await task()}catch(e){note.textContent=e.message}finally{busy=false;controls()}}
 async function audioTurn(blob){if(!blob.size||blob.size>8*1024*1024)throw Error('8MB 이하의 음성을 선택하세요.');note.textContent='음성을 받아쓰고 있습니다…';const data=await call('/api/listen',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob});msg.value=data.text;await ask(data.text)}
-mic.onclick=async()=>{if(rec){if(rec.state==='recording')rec.stop();return}busy=true;controls();try{window.speechSynthesis?.cancel();if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('마이크를 지원하는 브라우저를 이용하거나 음성 파일을 선택하세요.');stream=await navigator.mediaDevices.getUserMedia({audio:true});rec=new MediaRecorder(stream);let chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.onstop=()=>{clearInterval(timer);const blob=new Blob(chunks,{type:rec.mimeType});stream.getTracks().forEach(t=>t.stop());rec=null;mic.classList.remove('recording');mic.textContent='녹음 시작';work(()=>audioTurn(blob))};rec.start();mic.classList.add('recording');mic.textContent='녹음 끝내기';const started=Date.now();const tick=()=>{const sec=Math.floor((Date.now()-started)/1000);note.textContent='녹음 중 · '+sec+' / 30초';if(sec>=30&&rec?.state==='recording')rec.stop()};tick();timer=setInterval(tick,250)}catch(e){stream?.getTracks().forEach(t=>t.stop());rec=null;note.textContent=e.name==='NotAllowedError'?'마이크 권한을 허용하거나 음성 파일을 선택하세요.':e.message}finally{busy=false;controls()}};
-send.onclick=()=>work(()=>ask(msg.value.trim()));msg.oninput=controls;el('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)work(()=>audioTurn(f))};el('reset').onclick=()=>{window.speechSynthesis?.cancel();turns=[];historyBox.replaceChildren();msg.value='';note.textContent='새 대화를 시작했습니다.';controls()};window.speechSynthesis?.getVoices();controls();call('/api/health').then(s=>{ready=s.ready;el('state').textContent=s.device;el('models').textContent=[s.stt?.split('/').pop(),s.chat?.split('/').pop()].filter(Boolean).join(' · ')+' · ';controls()}).catch(()=>{el('state').textContent='서버 연결 실패';note.textContent='잠시 후 새로고침하세요.'});
+mic.onclick=async()=>{if(rec){if(rec.state==='recording')rec.stop();return}busy=true;controls();try{stopReply();unlockSound();note.textContent='마이크 사용 권한을 확인하고 있습니다…';if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('마이크를 지원하는 브라우저를 이용하거나 음성 파일을 선택하세요.');stream=await navigator.mediaDevices.getUserMedia({audio:true});rec=new MediaRecorder(stream);let chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.onstop=()=>{clearInterval(timer);const blob=new Blob(chunks,{type:rec.mimeType});stream.getTracks().forEach(t=>t.stop());rec=null;mic.classList.remove('recording');mic.textContent='녹음 시작';work(()=>audioTurn(blob))};rec.start();mic.classList.add('recording');mic.textContent='녹음 끝내기';const started=Date.now();const tick=()=>{const sec=Math.floor((Date.now()-started)/1000);note.textContent='녹음 중 · '+sec+' / 30초';if(sec>=30&&rec?.state==='recording')rec.stop()};tick();timer=setInterval(tick,250)}catch(e){stream?.getTracks().forEach(t=>t.stop());rec=null;note.textContent=e.name==='NotAllowedError'?'마이크 권한을 허용하거나 음성 파일을 선택하세요.':e.message}finally{busy=false;controls()}};
+send.onclick=()=>{unlockSound();work(()=>ask(msg.value.trim()))};msg.oninput=controls;el('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)work(()=>audioTurn(f))};el('reset').onclick=()=>{stopReply();lastReply='';decodedReply=null;replay.hidden=true;turns=[];historyBox.replaceChildren();msg.value='';note.textContent='새 대화를 시작했습니다.';controls()};controls();call('/api/health').then(s=>{ready=s.ready;el('state').textContent=s.device;el('models').textContent=[s.stt?.split('/').pop(),s.chat?.split('/').pop(),s.tts?.split('/').pop()].filter(Boolean).join(' · ')+' · ';controls()}).catch(()=>{el('state').textContent='서버 연결 실패';note.textContent='잠시 후 새로고침하세요.'});
 </script></body></html>
