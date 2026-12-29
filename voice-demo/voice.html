@@ -1,51 +1,273 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>소리받기 · 음성 대화</title>
-<style>
-:root{color-scheme:light;--ink:#17342c;--green:#14624f;--line:#c4d1c7;font-family:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;color:var(--ink);background:#edf3ed}
-*{box-sizing:border-box}body{margin:0}main{max-width:840px;margin:auto;padding:24px clamp(16px,4vw,44px) 36px}header,nav,.actions,.turnhead{display:flex;align-items:center;justify-content:space-between;gap:12px}header{border-bottom:1px solid var(--line);padding-bottom:14px}.brand{font-weight:800;letter-spacing:-.03em}#state{font-size:13px;color:#446253}h1{font-size:clamp(34px,6vw,54px);margin:32px 0 8px;letter-spacing:-.04em}p{line-height:1.65;word-break:keep-all}#intro{margin:0 0 24px;color:#486252}.sheet{background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(16px,3vw,28px)}h2{font-size:18px;margin:0}button{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);padding:10px 16px;border-radius:9px;cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,textarea:focus-visible{outline:3px solid #1b7596;outline-offset:2px}.primary{color:white;background:var(--green);border-color:var(--green);font-weight:700}.recording{background:#923d31;border-color:#923d31}.history{max-height:40vh;overflow:auto;margin:14px 0 22px;border-top:1px solid var(--line);scrollbar-gutter:stable}.turn{margin:14px 0;white-space:pre-wrap;overflow-wrap:anywhere}.turnhead{font-size:13px;font-weight:750;margin-bottom:4px}.turn p{margin:3px 0}.empty,#note,footer{color:#496254;font-size:14px}.actions{flex-wrap:wrap;align-items:center}.compose{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:stretch;margin-top:10px}textarea{resize:vertical;font:inherit;line-height:1.5;border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}.small{font-size:13px;padding:7px 12px}#note{min-height:1.5em;margin:10px 0 0}label{font-size:14px}footer{margin-top:14px}#again{font-size:13px}.filepick{cursor:pointer;text-decoration:underline;text-underline-offset:3px}.filepick:focus-within{outline:2px solid var(--green)}.filepick input{position:absolute;width:1px;height:1px;opacity:0}
-@media(max-width:520px){main{padding-top:15px}.actions{gap:12px}.compose{grid-template-columns:1fr}.history{max-height:38vh}}
-</style></head><body><main><header><span class="brand">소리받기</span><span id="state" role="status">서버 연결 중</span></header>
-<h1>음성 대화</h1><p id="intro">한국어로 말하면 받아쓰고, 답을 소리 내어 읽습니다. 앞서 나눈 내용도 이어서 물어보세요.</p>
-<section class="sheet"><nav><h2>대화</h2><button class="small" id="reset">새 대화</button></nav>
-<div id="history" class="history" role="log" aria-live="polite"><p class="empty">첫 질문을 녹음하거나 입력하세요.</p></div>
-<div class="actions"><button id="mic" class="primary">녹음 시작</button><label class="filepick">음성 파일 선택<input id="file" type="file" accept="audio/*,.webm,.m4a"></label><label><input id="speak" type="checkbox" checked> 답변 자동 읽기</label><button class="small" id="replay" hidden>최근 답변 듣기</button></div>
-<p id="note" role="status">한 번에 최대 30초까지 말할 수 있습니다.</p>
-<div class="compose"><textarea id="msg" rows="2" maxlength="2000" aria-label="질문" placeholder="질문을 입력하세요"></textarea><button id="send">보내기</button></div></section>
-<footer><span id="models"></span>음성과 질문은 Cloudflare를 거쳐 시연용 Windows PC에서 처리됩니다. 대화 내용은 이 탭을 닫으면 지워집니다.</footer></main>
-<script>
-const el=id=>document.getElementById(id);
-const mic=el('mic'),msg=el('msg'),send=el('send'),note=el('note'),historyBox=el('history');
-let turns=[],busy=false,ready=false,rec=null,timer=null,stream=null;
-function controls(){mic.disabled=!ready||busy;send.disabled=!ready||busy||!!rec||!msg.value.trim();el('file').disabled=!ready||busy||!!rec;el('reset').disabled=busy||!!rec;msg.disabled=busy||!!rec;replay.disabled=busy||!!rec}
-function show(role,text){historyBox.querySelector('.empty')?.remove();const item=document.createElement('article');item.className='turn';const name=document.createElement('div');name.className='turnhead';name.textContent=role==='user'?'나':'소리받기';const p=document.createElement('p');p.textContent=text;item.append(name,p);historyBox.append(item);historyBox.scrollTop=historyBox.scrollHeight}
-async function call(path,opts){const response=await fetch(path,opts);const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.detail||'서버 응답을 받지 못했습니다. 잠시 후 다시 시도하세요.');return data}
-const autoVoice = el('speak');
-const replay = el('replay');
-let audioContext = null;
-let playing = null;
-let voiceRequest = null;
-let lastReply = '';
-let decodedReply = null;
+<html lang="ko" data-type="software">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="page-type" content="software"><meta name="site-kind" content="software">
+<meta name="description" content="한국어 질문을 녹음하면 받아쓴 문장과 음성 답변을 함께 확인할 수 있습니다.">
+<meta name="theme-color" content="#f6f6f2">
+<title>소리받기 · 음성 대화 스튜디오</title>
+<style>/* Bootstrap Icons controls. The MIT License (MIT)
 
+Copyright (c) 2019-2024 The Bootstrap Authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+ */
+@font-face{font-family:ControlIcons;src:url(data:font/woff2;base64,d09GMgABAAAAAAXEAAsAAAAAC4AAAAV4AAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHCoGYACBFAqQOI1kATYCJAMgCx4ABCAFgRAHIBtLCWCO1EbzV2Lz4dnU3g+/CYEIS4jMxGEmGSwzEbjz5M6RqaZzkbZ33vg/W0u7+wBYJiHrOb4ShXyguSkBqjokScK9MJUMtkLVkTC1FY5dVWSTFNVmYlw+DwQAh2IoAYfUpJUC37De40YgCgoA2Riup6QM+QVpAPbhEoBSSsAv8KG1dwfSGOBe7QbI/XDgYySrNSkDIDdpirzYQIB8x0gZEHsktZJC+x/ngQAGno+Rj9LHZp9afIp9upbxS0ZG5rTM37KYrBxZrbMB67/J98q3z7fbu8u72VuBn8iL3E/cZM7t/te9BwQH+kDzkGIxHRkAUwyF/RIP5KRpSJceAhdIiXRFPdGc7iNhzogQ9Pq83wsxynq8nrzeIiGvAwt/ggAXT57duOHMsX1LctuWZYjzrl68ev76tXPVQHRLrGNoobqm3Ve3OC5haCbPKw9jMhJHtU3iXTFpr47Rwx2thGhJO5wQ14yEpdtJU52guSvGCuN1KmR78eV88vph/dC1xJUD0NaWnBUVDZOvrIetBUQ/fDp58qB24ASXKGaJy4rMHZg0Ac3guIRYh+g2nzuxCtDMSAeb55PphOgpTtEJmrLBAltIKHQNyyt4ottKfXI1XE4LBm1VEWQmYRHCGRIpwmVIt3neoKfzBAtkYtHVQxnQt5B4wsikdaB2rcXFLcet3ZncvZ6kt0Nbs6NI74yjZsWuddbdqrZqRUp7WHpyNRol9gDa3uR+QvR9ccWw9raQampl4fDvSL17sAx2W4epZVhQhyXid2LbihXVp+WpMJ5Px86Ku3e0O1hly05ZpDrU3vRbHq4XAtR53EWPxNM365tKias3ahtKhNPX6+vIQ8z52jwxrs0Sw/ZcfU44Ys6OfX4LuJJ8TnVNm3QsjVIWxxE+aX7OH8rdueGVF2dOM8ViYxwf/c1GtUh7kVMWm+5uUL4F07DAlhxU2FKwIZz/UpWOoiqr0M579xZiVbbQ886dqcyqFGaASvRuqhArs4EWLQqyBTsIkMMKpe5SCd1NNiWcFS1cS8GUZu/1MzAxqYRLSoWmNpt6h5hy1yLRMkJ4XEtShdnjVt9livmC+1rsC9bpziwqFu0Vq3ktBmfUlXJZbNe9RUjJt8jeDkEV3rs2V1Yldou/AUsinG1IVbqqmFX6WqUUw9CFKqYcNSXdi1kVZ6joXppKNE8wD5VYpSeB9QprUBzcvRbKK5EXC0hdcFcBT+q8wbxb5A3kRXEwpRbKK5EXC8h7g+nBPFSJ8+C/uuU6uaEn21ODyZ2r+TVwGRpupBINipUKlyhcSQzGNzoY7TR4dLGaPX6FR9YsNnpwp2iQKtNzC+oHSejhlwuo/ngEkR4RlHvsiRvfTZDGvXAn3C/GjReMDcB0Upn26EEVVunSS6w0QcYCJ1XpuXxa6jo5jcYFCtYpbdnHGGlYbqoyLanKyrQlI8+pmG2fGijm0l7nP62JsjsjofvLUZ5sz7In2NFUoeXZFPvQVTHlY7bQiH5VeCCo/qHS98sKsgUnSa/KBr5dHmb18m8D8oYK4nqRAZMbTB5wtlLjmrFCZ5CnQh6cuZdRKuMe1yzHud1nv7Nz2d+d3X3ue6fReFMZKjMtqUzLbGpsOCsO+mvknwWZojWKMpj+L45W4iUlFJWLuEx4TXLJSVlWGTMySNlNj/DWg6VzeRTjNbcMsBaUHE2AJ5OOVu/pr5PJ8oF1TCu6QVOuzP7rMWlOKgNg4QC8lJEy4rCe/K80z4Fl4hAQDPpIT5T1oOTA8bOvc6INGBDqBkE+gIQ64EO++YzFfIrQNIRRBp2o7oOR5/njMBbjMAa9MQplMRh9FxjRnRdDfwzEeAxDb4xBRwpjBAdbH1EAFVEOFcDgSJoB) format('woff2');font-display:block}
+:root{color-scheme:light;--paper:#f6f6f2;--ink:#1e211e;--muted:#575c55;--line:#d6d9d0;--orange:#ff814b;--night:#212321;--radius:20px;font-family:"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;color:var(--ink);background:var(--paper);font-synthesis:none}
+*{box-sizing:border-box}
+body{margin:0}button,input,textarea{font:inherit}button,label{ -webkit-tap-highlight-color:transparent}button{cursor:pointer;color:inherit}button:disabled{cursor:default}button,[data-question],.filepick{transition:background .15s,color .15s,transform .15s,border-color .15s}button:not(:disabled):active,.filepick:active{transform:translateY(1px)}
+:focus-visible,.filepick:focus-within,.read-option:has(input:focus-visible){outline:3px solid #3882c3;outline-offset:3px}button[hidden]{display:none}.icon{font:normal 1em/1 ControlIcons;display:inline-flex;align-items:center;justify-content:center;flex:none}.skip{position:fixed;top:10px;left:10px;z-index:5;transform:translateY(-160%);padding:12px 18px;background:white;color:var(--ink)}.skip:focus{transform:none}
+.wrap{width:min(1200px,calc(100% - 96px));margin-inline:auto}.top{border-bottom:1px solid var(--line)}.bar,.brand,.connection,.panel-title,.phase,.record,.filepick,.reset,.models,.read-option,.listen{display:flex;align-items:center}.bar{height:72px;justify-content:space-between}.brand{gap:9px;font-size:22px;letter-spacing:-1.2px;font-weight:800}.mark{display:flex;gap:2px;align-items:center;justify-content:center;width:33px;height:33px;background:var(--ink);border-radius:9px}.mark b{width:3px;border-radius:3px;background:var(--orange);height:7px}.mark b:nth-child(2){height:14px}.mark b:nth-child(3){height:21px}.mark b:nth-child(4){height:12px}
+.connection{gap:8px;font-size:13px;color:#485145;font-weight:610}.connection i,.phase i{width:7px;height:7px;background:#a6aba0;border-radius:50%}.connection[data-online=true] i{background:#39794f;box-shadow:0 0 0 3px #39794f17}.connection[data-online=false] i{background:#b04a34}
+.intro{padding:clamp(32px,5vh,58px) 0 29px;animation:arrive .32s ease-out both}h1,h2,h3,p{margin:0}h1{font-size:clamp(35px,4vw,58px);letter-spacing:-.069em;line-height:1.13;font-weight:760}.intro p{margin-top:12px;font-size:16px;color:var(--muted);line-height:1.6;word-break:keep-all}.desk{display:grid;grid-template-columns:minmax(0,.91fr) minmax(0,1.09fr);gap:18px}.recorder,.conversation{min-width:0;border-radius:var(--radius);display:flex;flex-direction:column;height:clamp(445px,54vh,575px);overflow:hidden}
+.panel-title{justify-content:space-between;gap:14px}.panel-title h2{font-size:21px;line-height:1.35;letter-spacing:-.06em;font-weight:720}.recorder{position:relative;padding:26px 28px 20px;background:var(--night);color:#fff8ed}.phase{gap:7px;color:#e2e2d9;font-size:13px}.phase i{background:#abafa7}.recorder[data-phase=recording] .phase i,.recorder[data-phase=speaking] .phase i{background:var(--orange);box-shadow:0 0 0 4px #ff814b20}
+.scope{flex:1;position:relative;margin:8px -28px 0;min-height:78px;overflow:hidden}#scope{width:100%;height:100%;position:absolute;inset:0;display:block}
+.time{display:flex;align-items:baseline;gap:10px;margin:1px 0 19px;font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;font-variant-numeric:tabular-nums}#elapsed{font-size:clamp(35px,3.4vw,50px);font-weight:500;letter-spacing:-.075em;line-height:1}.limit{font-size:15px;color:#b4b7ac;letter-spacing:-.04em}.record-controls{display:grid;grid-template-columns:minmax(0,1.48fr) minmax(0,1fr);gap:10px}.record,.filepick{min-height:51px;border-radius:10px;justify-content:center;gap:9px;font-size:15px;font-weight:680;letter-spacing:-.035em}.record{background:var(--orange);color:#211c17;border:1px solid transparent}.record:hover:not(:disabled){background:#ff9669}.record:disabled{opacity:.65}.record .icon,.filepick .icon{font-size:18px}.record.recording .icon:before{content:'\f592'}.record.recording{background:#ffd0b8}.filepick{position:relative;border:1px solid #5b5e59;background:#2d302d;color:#f8f6ee;cursor:pointer}.filepick:hover{border-color:#b7b5ad;background:#373a36}.filepick:disabled{opacity:.55;cursor:default}#note{font-size:13px;margin-top:12px;color:#c5c5ba;line-height:1.45;min-height:1.45em;word-break:keep-all}
+.conversation{background:#fff;border:1px solid var(--line)}.conversation>.panel-title{padding:12px 23px 12px 26px;border-bottom:1px solid #e5e6df;min-height:68px}.reset,.listen{border:0;background:transparent;font-size:13px;min-height:44px;gap:5px;color:#525850;padding:0 5px}.reset:hover,.listen:hover{color:#171b16;text-decoration:underline;text-underline-offset:4px}.reset:disabled,.listen:disabled{opacity:.55}.reset .icon{font-size:15px}
+.history{flex:1;overflow-y:auto;overscroll-behavior:contain;min-height:0;scrollbar-width:thin;scrollbar-color:#c5c9c0 transparent;padding:18px 25px}.empty{display:flex;min-height:100%;flex-direction:column;align-items:center;justify-content:center;text-align:center}.empty-mark{width:50px;height:50px;display:grid;place-items:center;border:1px solid #dbded5;border-radius:16px;background:#f5f6ef;color:#5b6458;margin-bottom:12px}.empty-mark .icon{font-size:26px}.empty h3{font-size:19px;letter-spacing:-.06em;font-weight:720}.empty p{font-size:14px;color:var(--muted);margin-top:5px;line-height:1.5}.suggestions{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:16px}.suggestions button{border:1px solid #dbe0d5;border-radius:8px;background:white;font-size:12px;color:#464d44;min-height:44px;padding:6px 10px;display:inline-flex;align-items:center;gap:7px}.suggestions button:hover{background:#f7f7f1;border-color:#aeb6a7}.suggestions .icon{font-size:11px}.turn{display:flex;align-items:flex-start;flex-direction:column;gap:5px;margin-bottom:17px}.turn:last-child{margin-bottom:0}.turnhead{font-size:12px;font-weight:680;color:var(--muted)}.turn p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:15px;max-width:92%;padding:9px 13px;background:#eef0e9;border-radius:3px 13px 13px}.turn.user{align-items:flex-end}.turn.user p{background:#fff0e6;border-radius:13px 3px 13px 13px}
+.chat-bottom{padding:0 22px 10px}.compose{display:flex;gap:8px;align-items:flex-end;background:#f7f8f3;border:1px solid #d8dcd2;border-radius:12px;padding:6px;min-height:52px}.compose:focus-within{border-color:#6f7e68}.compose textarea{min-width:0;flex:1;padding:7px 6px 8px;line-height:1.45;resize:none;background:transparent;border:0;color:var(--ink);font-size:15px;max-height:110px}.compose textarea:focus-visible{outline:2px solid #47755a;outline-offset:-2px;border-radius:5px}.compose textarea::placeholder{color:#656b61}#send{background:var(--ink);color:#fff;border:0;border-radius:8px;width:40px;height:40px;display:grid;place-items:center;font-size:19px}#send:disabled{background:#d9dcd3;color:#6c7367}#send:hover:not(:disabled){background:#454c42}.playback{min-height:46px;display:flex;align-items:center;justify-content:space-between;gap:6px}.read-option{gap:7px;font-size:13px;color:#4a5147;position:relative;cursor:pointer;min-height:44px}.read-option input{appearance:none;position:relative;display:inline-block;flex:none;width:29px;height:18px;border:1px solid #979f90;border-radius:16px;background:#a8aea2;margin:0;cursor:pointer}.read-option input:after{content:'';position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:white;transition:transform .15s}.read-option input:checked{background:#354736;border-color:#354736}.read-option input:checked:after{transform:translateX(11px)}.field-label{display:block;color:#4a5047;font-size:12px;font-weight:650;margin:0 0 5px 1px}
+
+footer{margin:24px 0 28px;color:#62675e;font-size:12px;line-height:1.65}footer .models{gap:7px;color:#495044;font-size:13px;font-weight:600;margin-bottom:4px}footer p{word-break:keep-all}.models .icon{font-size:15px}@keyframes arrive{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(max-width:950px){.wrap{width:calc(100% - 48px)}.desk{grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:12px}.recorder{padding-inline:20px}.scope{margin-inline:-20px}.history{padding:12px 16px}.conversation>.panel-title{padding-inline:18px}.chat-bottom{padding-inline:14px}.record-controls{grid-template-columns:1.12fr 1fr}.record,.filepick{font-size:14px;gap:6px}}
+@media(max-width:700px){.wrap{width:calc(100% - 32px)}.bar{height:57px}.brand{font-size:20px}.mark{width:30px;height:30px}.connection{font-size:12px}.intro{padding:25px 0 20px}.intro p{font-size:14px;margin-top:8px}.desk{grid-template-columns:1fr;gap:14px}.recorder,.conversation{border-radius:15px}.recorder{height:clamp(250px,32vh,300px);padding:18px 18px 15px}.scope{margin-inline:-18px}.panel-title h2{font-size:19px}.time{margin-bottom:13px}#elapsed{font-size:35px}.limit{font-size:13px}.record,.filepick{min-height:46px}.record-controls{grid-template-columns:1.45fr 1fr}#note{margin-top:9px}.conversation{height:354px}.conversation>.panel-title{min-height:54px;padding-block:4px}.suggestions button{min-height:44px}.empty-mark{width:38px;height:38px;margin-bottom:8px;border-radius:12px}.empty-mark .icon{font-size:21px}.empty h3{font-size:18px}.empty p{font-size:13px}.suggestions{margin-top:8px}.chat-bottom{padding-bottom:3px}.history{padding-block:12px}footer{margin:16px 0 24px;font-size:12px}.models{flex-wrap:wrap}}
+@media(max-width:370px){.wrap{width:calc(100% - 24px)}.suggestions{flex-direction:column}.suggestions button{justify-content:center}.conversation{height:384px}h1{font-size:32px}.record-controls{grid-template-columns:1.2fr 1fr}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+.icon-mic:before{content:'\f490'}
+.icon-upload:before{content:'\f603'}
+.icon-arrow-up:before{content:'\f148'}
+.icon-plus-lg:before{content:'\f64d'}
+.icon-arrow-up-right:before{content:'\f144'}
+.icon-chat-left-text:before{content:'\f252'}
+.icon-volume-up:before{content:'\f611'}
+.icon-cpu:before{content:'\f2d6'}
+.icon-arrow-counterclockwise:before{content:'\f117'}
+.icon-soundwave:before{content:'\f57c'}
+.icon-stop-fill:before{content:'\f592'}
+.icon-chat-dots:before{content:'\f24a'}
+.icon-play-fill:before{content:'\f4f4'}</style>
+</head>
+<body>
+<a class="skip" href="#workspace">대화 도구로 이동</a>
+<header class="top"><div class="wrap bar">
+  <div class="brand"><span class="mark" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span>소리받기</div>
+  <span id="state" class="connection" role="status"><i></i><span id="stateText">서버 연결 중</span></span>
+</div></header>
+<main id="workspace" class="wrap">
+  <div class="intro" data-enter>
+    <h1>음성 대화 스튜디오</h1>
+    <p>한국어로 물어보세요. 받아쓴 문장과 음성 답변을 함께 확인할 수 있어요.</p>
+  </div>
+  <div class="desk">
+    <section class="recorder" aria-labelledby="recordTitle" data-phase="idle">
+      <div class="panel-title"><h2 id="recordTitle">음성 입력</h2><span class="phase"><i></i><span id="phaseText">대기 중</span></span></div>
+      <div class="scope" aria-hidden="true"><canvas id="scope"></canvas></div>
+      <div class="time" aria-label="녹음 시간"><span id="elapsed">00:00</span><span class="limit">/ 00:30</span></div>
+      <div class="record-controls">
+        <button id="mic" class="record"><i class="icon icon-mic" aria-hidden="true"></i><span id="micLabel">녹음 시작</span></button>
+        <button type="button" class="filepick" id="chooseFile"><i class="icon icon-upload" aria-hidden="true"></i>음성 파일 선택</button><input id="file" type="file" accept="audio/*,.webm,.m4a" hidden>
+      </div>
+      <p id="note" role="status">한 번에 최대 30초까지 녹음할 수 있어요.</p>
+    </section>
+    <section class="conversation" aria-labelledby="logTitle">
+      <div class="panel-title"><h2 id="logTitle">대화 기록</h2><button class="reset" id="reset"><i class="icon icon-plus-lg" aria-hidden="true"></i>새 대화</button></div>
+      <div id="history" class="history" role="log" aria-live="polite" aria-label="대화 내용"></div>
+      <template id="emptyTemplate"><div class="empty">
+        <div class="empty-mark" aria-hidden="true"><i class="icon icon-chat-dots"></i></div>
+        <h3>무엇이 궁금하세요?</h3>
+        <p>질문을 녹음하거나 아래에 입력해 보세요.</p>
+        <div class="suggestions" aria-label="예시 질문">
+          <button type="button" data-question>무지개는 왜 생겨?<i class="icon icon-arrow-up-right" aria-hidden="true"></i></button>
+          <button type="button" data-question>짧은 수수께끼 하나 내 줘.<i class="icon icon-arrow-up-right" aria-hidden="true"></i></button>
+        </div>
+      </div></template>
+      <div class="chat-bottom">
+        <label class="field-label" for="msg">텍스트 질문</label>
+        <div class="compose"><textarea id="msg" rows="1" maxlength="2000" aria-label="질문" placeholder="질문을 입력하세요"></textarea><button id="send" aria-label="보내기" title="보내기"><i class="icon icon-arrow-up" aria-hidden="true"></i></button></div>
+        <div class="playback"><label class="read-option"><input id="speak" type="checkbox" checked>답변 자동 읽기</label><button id="replay" class="listen" hidden>최근 답변 듣기</button></div>
+      </div>
+    </section>
+  </div>
+  <footer>
+    <div class="models"><i class="icon icon-cpu" aria-hidden="true"></i><span id="models">로컬 모델 연결 중</span></div>
+    <p>음성과 질문은 Cloudflare를 거쳐 시연용 Windows PC에서 처리됩니다. 대화 기록은 이 탭을 닫으면 지워집니다.</p>
+  </footer>
+</main>
+<script>const el = id => document.getElementById(id);
+const mic = el('mic'), msg = el('msg'), send = el('send'), note = el('note');
+const historyBox = el('history'), autoVoice = el('speak'), replay = el('replay');
+let turns = [], busy = false, ready = false, rec = null, timer = null;
+let audioContext = null, playing = null, voiceRequest = null;
+let lastReply = '', decodedReply = null;
+const recorderPanel = document.querySelector('.recorder');
+const scope = el('scope');
+const pen = scope.getContext('2d');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let meter = null;
+let meterInput = null;
+let meterSamples = new Uint8Array(256);
+let frame = 0;
+let lastPaint = 0;
+let volume = 0;
+
+function phase(id, label) {
+    recorderPanel.dataset.phase = id;
+    el('phaseText').textContent = label;
+}
+
+function drawScope(time = 0) {
+    const width = scope.clientWidth, height = scope.clientHeight;
+    if (!width || !height || !pen) return;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    if (scope.width !== Math.round(width * ratio) || scope.height !== Math.round(height * ratio)) {
+        scope.width = Math.round(width * ratio);
+        scope.height = Math.round(height * ratio);
+    }
+    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+    pen.clearRect(0, 0, width, height);
+    const middle = height * .48;
+    pen.fillStyle = '#434742';
+    for (let x = 9; x < width; x += 15)
+        for (let y = 13; y < height - 6; y += 15) pen.fillRect(x, y, 1, 1);
+    const t = reducedMotion.matches ? 0 : time * .0009;
+    const lift = 1 + Math.min(volume * 1.8, .58);
+    const amplitude = Math.min(height * .44, 100);
+    // Overlapping contours stay still at rest. During recording or playback their height
+    // follows the RMS of the actual audio, without connecting the microphone to a speaker.
+    for (let line = 0; line < 62; line++) {
+        const depth = line / 61;
+        const shade = Math.round(61 + 85 * depth);
+        pen.strokeStyle = 'rgba(255,' + shade + ',' + Math.round(38 + 34 * depth) + ',' + (.23 + .59 * depth) + ')';
+        pen.lineWidth = .75 + .25 * depth;
+        pen.beginPath();
+        for (let step = 0; step <= 200; step++) {
+            const u = step / 200;
+            const x = width * u;
+            const envelope = Math.pow(Math.max(0, Math.sin(Math.PI * u)), .82);
+            const left = Math.exp(-Math.pow((u - .32) / .23, 2));
+            const right = Math.exp(-Math.pow((u - .72) / .24, 2));
+            const a = Math.sin(12.1 * u - 2.25 + depth * 3.35 + .25 * Math.sin(t));
+            const b = Math.sin(15.4 * u + 1.7 - depth * 3.75 - .28 * Math.sin(t * 1.1));
+            const y = middle + amplitude * lift * envelope * (left * a * .78 + right * b * .87 + (depth - .5) * .14);
+            if (!step) pen.moveTo(x, y); else pen.lineTo(x, y);
+        }
+        pen.stroke();
+    }
+}
+function meterFrame(time) {
+    if (!meter) return;
+    if (time - lastPaint >= 42) {
+        meter.getByteTimeDomainData(meterSamples);
+        let sum = 0;
+        for (const value of meterSamples) sum += ((value - 128) / 128) ** 2;
+        volume = .5 * volume + .5 * Math.sqrt(sum / meterSamples.length);
+        drawScope(time);
+        lastPaint = time;
+    }
+    frame = requestAnimationFrame(meterFrame);
+}
+function detachMeter() {
+    cancelAnimationFrame(frame);
+    if (meterInput && meter) meterInput.disconnect(meter);
+    meter?.disconnect();
+    meter = meterInput = null;
+    volume = 0;
+    drawScope();
+}
+function attachMeter(input) {
+    detachMeter();
+    if (!audioContext || !input || reducedMotion.matches) return;
+    meter = audioContext.createAnalyser();
+    meter.fftSize = 256;
+    meterInput = input;
+    input.connect(meter);
+    frame = requestAnimationFrame(meterFrame);
+}
+new ResizeObserver(() => drawScope()).observe(scope);
+reducedMotion.addEventListener('change', () => {
+    if (reducedMotion.matches) detachMeter();
+    else drawScope();
+});
+
+
+function controls() {
+    mic.disabled = !ready || busy;
+    send.disabled = !ready || busy || !!rec || !msg.value.trim();
+    el('chooseFile').disabled = !ready || busy || !!rec;
+    el('reset').disabled = busy || !!rec;
+    msg.disabled = busy || !!rec;
+    replay.disabled = busy || !!rec;
+    for (const button of historyBox.querySelectorAll('[data-question]')) button.disabled = msg.disabled || !ready;
+}
+function emptyHistory() {
+    historyBox.replaceChildren(el('emptyTemplate').content.cloneNode(true));
+}
+function show(role, text) {
+    historyBox.querySelector('.empty')?.remove();
+    const turn = document.createElement('article');
+    turn.className = 'turn ' + role;
+    const name = document.createElement('div');
+    name.className = 'turnhead';
+    name.textContent = role === 'user' ? '나' : '소리받기';
+    const message = document.createElement('p');
+    message.textContent = text;
+    turn.append(name, message);
+    historyBox.append(turn);
+    historyBox.scrollTop = historyBox.scrollHeight;
+}
+function updateInput() {
+    msg.style.height = 'auto';
+    msg.style.height = Math.min(msg.scrollHeight, 110) + 'px';
+    controls();
+}
+historyBox.addEventListener('click', event => {
+    const button = event.target.closest('[data-question]');
+    if (!button || msg.disabled) return;
+    msg.value = button.textContent.trim();
+    updateInput();
+    msg.focus();
+});
+async function call(path, options) {
+    const response = await fetch(path, options);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(data.detail || '서버 응답을 받지 못했습니다. 잠시 후 다시 시도하세요.');
+    return data;
+}
 function unlockSound() {
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!Audio) return;
     if (!audioContext) audioContext = new Audio();
     if (audioContext.state !== 'running') audioContext.resume().catch(() => {});
 }
-
 function stopReply() {
     voiceRequest?.abort();
     voiceRequest = null;
     if (playing) {
         playing.onended = null;
+        detachMeter();
         playing.stop();
         playing.disconnect();
         playing = null;
     }
     replay.textContent = '최근 답변 듣기';
 }
-
 async function playReply() {
     stopReply();
     if (!lastReply) return;
@@ -57,35 +279,41 @@ async function playReply() {
     voiceRequest = request;
     try {
         if (!decodedReply) {
+            phase('preparing', '음성 준비 중');
             note.textContent = '답변 음성을 만들고 있습니다…';
             replay.textContent = '음성 준비 취소';
-            const r = await fetch('/api/speak', {
-                method: 'POST', headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({text: lastReply}), signal: request.signal,
+            const response = await fetch('/api/speak', {
+                method: 'POST', headers: {'Content-Type':'application/json'},
+                body: JSON.stringify({text:lastReply}), signal:request.signal,
             });
-            if (!r.ok) {
-                const info = await r.json().catch(() => ({}));
-                throw Error(info.detail || '음성을 만들지 못했습니다. 최근 답변 듣기를 눌러 다시 시도하세요.');
+            if (!response.ok) {
+                const info = await response.json().catch(() => ({}));
+                throw Error(info.detail || '최근 답변 듣기를 눌러 다시 시도하세요.');
             }
-            const buffer = await audioContext.decodeAudioData(await r.arrayBuffer());
+            const buffer = await audioContext.decodeAudioData(await response.arrayBuffer());
             if (voiceRequest !== request) return;
             decodedReply = buffer;
         }
         const source = audioContext.createBufferSource();
         source.buffer = decodedReply;
         source.connect(audioContext.destination);
+        attachMeter(source);
         source.onended = () => {
+            detachMeter();
             source.disconnect();
             playing = null;
             replay.textContent = '최근 답변 듣기';
+            phase('idle','대기 중');
             note.textContent = '다음 질문을 이어서 말할 수 있습니다.';
         };
         playing = source;
         source.start();
+        phase('speaking','답변 재생 중');
         replay.textContent = '읽기 중지';
         note.textContent = '답변을 읽고 있습니다.';
     } catch (e) {
         if (!request.signal.aborted) {
+            phase('idle','대기 중');
             replay.textContent = '최근 답변 듣기';
             note.textContent = e.message;
         }
@@ -93,10 +321,10 @@ async function playReply() {
         if (voiceRequest === request) voiceRequest = null;
     }
 }
-
 replay.onclick = async () => {
     if (playing || voiceRequest) {
         stopReply();
+        phase('idle','대기 중');
         note.textContent = '음성을 멈췄습니다.';
         return;
     }
@@ -104,20 +332,139 @@ replay.onclick = async () => {
     if (audioContext?.state === 'suspended') await audioContext.resume().catch(() => {});
     await playReply();
 };
-
 autoVoice.onchange = () => {
     if (autoVoice.checked) unlockSound();
-    else {
-        const active = playing || voiceRequest;
+    else if (playing || voiceRequest) {
         stopReply();
-        if (active) note.textContent = '답변 읽기를 껐습니다.';
+        phase('idle','대기 중');
+        note.textContent = '답변 읽기를 껐습니다.';
     }
 };
-el('file').addEventListener('click', unlockSound);
+el('chooseFile').onclick = () => { unlockSound(); el('file').click(); };
 window.addEventListener('pagehide', stopReply);
-async function ask(text){note.textContent='답변을 작성하고 있습니다…';const query=[...turns.slice(-8),{role:'user',content:text}];const {text:answer}=await call('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(query)});turns=[...query,{role:'assistant',content:answer}];show('user',text);show('assistant',answer);msg.value='';note.textContent='다음 질문을 이어서 말할 수 있습니다.';stopReply();lastReply=answer;decodedReply=null;replay.hidden=false;if(autoVoice.checked)void playReply()}
-async function work(task){if(busy)return;busy=true;controls();stopReply();try{await task()}catch(e){note.textContent=e.message}finally{busy=false;controls()}}
-async function audioTurn(blob){if(!blob.size||blob.size>8*1024*1024)throw Error('8MB 이하의 음성을 선택하세요.');note.textContent='음성을 받아쓰고 있습니다…';const data=await call('/api/listen',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob});msg.value=data.text;await ask(data.text)}
-mic.onclick=async()=>{if(rec){if(rec.state==='recording')rec.stop();return}busy=true;controls();try{stopReply();unlockSound();note.textContent='마이크 사용 권한을 확인하고 있습니다…';if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('마이크를 지원하는 브라우저를 이용하거나 음성 파일을 선택하세요.');stream=await navigator.mediaDevices.getUserMedia({audio:true});rec=new MediaRecorder(stream);let chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.onstop=()=>{clearInterval(timer);const blob=new Blob(chunks,{type:rec.mimeType});stream.getTracks().forEach(t=>t.stop());rec=null;mic.classList.remove('recording');mic.textContent='녹음 시작';work(()=>audioTurn(blob))};rec.start();mic.classList.add('recording');mic.textContent='녹음 끝내기';const started=Date.now();const tick=()=>{const sec=Math.floor((Date.now()-started)/1000);note.textContent='녹음 중 · '+sec+' / 30초';if(sec>=30&&rec?.state==='recording')rec.stop()};tick();timer=setInterval(tick,250)}catch(e){stream?.getTracks().forEach(t=>t.stop());rec=null;note.textContent=e.name==='NotAllowedError'?'마이크 권한을 허용하거나 음성 파일을 선택하세요.':e.message}finally{busy=false;controls()}};
-send.onclick=()=>{unlockSound();work(()=>ask(msg.value.trim()))};msg.oninput=controls;el('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)work(()=>audioTurn(f))};el('reset').onclick=()=>{stopReply();lastReply='';decodedReply=null;replay.hidden=true;turns=[];historyBox.replaceChildren();msg.value='';note.textContent='새 대화를 시작했습니다.';controls()};controls();call('/api/health').then(s=>{ready=s.ready;el('state').textContent=s.device;el('models').textContent=[s.stt?.split('/').pop(),s.chat?.split('/').pop(),s.tts?.split('/').pop()].filter(Boolean).join(' · ')+' · ';controls()}).catch(()=>{el('state').textContent='서버 연결 실패';note.textContent='잠시 후 새로고침하세요.'});
-</script></body></html>
+async function ask(text) {
+    phase('thinking', '응답 작성 중');
+    note.textContent = '답변을 작성하고 있습니다…';
+    const query = [...turns.slice(-8), {role:'user',content:text}];
+    const {text:answer} = await call('/api/chat', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(query),
+    });
+    turns = [...query, {role:'assistant',content:answer}];
+    show('user',text);
+    show('assistant',answer);
+    msg.value = '';
+    updateInput();
+    phase('idle','대기 중');
+    note.textContent = '다음 질문을 이어서 말할 수 있습니다.';
+    stopReply();
+    lastReply = answer;
+    decodedReply = null;
+    replay.hidden = false;
+    if (autoVoice.checked) void playReply();
+}
+async function work(task) {
+    if (busy) return;
+    busy = true;
+    controls();
+    stopReply();
+    try { await task(); }
+    catch (e) { phase('idle','대기 중'); note.textContent = e.message; }
+    finally { busy = false; controls(); }
+}
+async function audioTurn(blob) {
+    if (!blob.size || blob.size > 8*1024*1024) throw Error('8MB 이하의 음성을 선택하세요.');
+    phase('listening','음성 인식 중');
+    note.textContent = '음성을 받아쓰고 있습니다…';
+    const data = await call('/api/listen', {method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob});
+    msg.value = data.text;
+    updateInput();
+    await ask(data.text);
+}
+mic.onclick = async () => {
+    if (rec) { if (rec.state === 'recording') rec.stop(); return; }
+    busy = true;
+    controls();
+    let stream;
+    try {
+        stopReply();
+        unlockSound();
+        phase('permission','마이크 연결 중');
+        note.textContent = '마이크 사용 권한을 확인하고 있습니다…';
+        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Error('마이크를 지원하는 브라우저를 이용하거나 음성 파일을 선택하세요.');
+        stream = await navigator.mediaDevices.getUserMedia({audio:true});
+        rec = new MediaRecorder(stream);
+        const chunks = [];
+        rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+        rec.onstop = () => {
+            clearInterval(timer);
+            const blob = new Blob(chunks,{type:rec.mimeType});
+            detachMeter();
+            stream.getTracks().forEach(t => t.stop());
+            rec = null;
+            mic.classList.remove('recording');
+            el('micLabel').textContent = '녹음 시작';
+            work(() => audioTurn(blob));
+        };
+        rec.start();
+        if (audioContext) attachMeter(audioContext.createMediaStreamSource(stream));
+        mic.classList.add('recording');
+        el('micLabel').textContent = '녹음 끝내기';
+        phase('recording','녹음 중');
+        note.textContent = '질문을 마치면 녹음 끝내기를 눌러 주세요.';
+        const started = Date.now();
+        const tick = () => {
+            const sec = Math.min(30, Math.floor((Date.now()-started)/1000));
+            el('elapsed').textContent = '00:' + String(sec).padStart(2,'0');
+            if (sec === 30 && rec?.state === 'recording') rec.stop();
+        };
+        tick();
+        timer = setInterval(tick,250);
+    } catch (e) {
+        stream?.getTracks().forEach(t=>t.stop());
+        rec = null;
+        phase('idle','대기 중');
+        note.textContent = e.name === 'NotAllowedError' ? '마이크 권한을 허용하거나 음성 파일을 선택하세요.' : e.message;
+    } finally { busy = false; controls(); }
+};
+send.onclick = () => { unlockSound(); work(() => ask(msg.value.trim())); };
+msg.oninput = updateInput;
+msg.onkeydown = e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        if (!send.disabled) send.click();
+    }
+};
+el('file').onchange = e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (f) work(() => audioTurn(f));
+};
+el('reset').onclick = () => {
+    stopReply();
+    lastReply = '';
+    decodedReply = null;
+    replay.hidden = true;
+    turns = [];
+    emptyHistory();
+    msg.value = '';
+    updateInput();
+    phase('idle','대기 중');
+    el('elapsed').textContent = '00:00';
+    note.textContent = '새 대화를 시작했습니다.';
+};
+emptyHistory();
+controls();
+call('/api/health').then(s => {
+    ready = s.ready;
+    el('state').dataset.online = String(ready);
+    el('stateText').textContent = ready ? s.device + ' 연결됨' : '서버 준비 중';
+    el('models').textContent = [s.stt, s.chat, s.tts].filter(Boolean).map(x => x.split('/').pop()).join('  ·  ');
+    controls();
+}).catch(() => {
+    el('state').dataset.online = 'false';
+    el('stateText').textContent = '서버 연결 실패';
+    el('models').textContent = '모델 상태를 확인할 수 없습니다.';
+    note.textContent = '잠시 후 새로고침하세요.';
+});
+</script>
+</body></html>
