@@ -167,7 +167,7 @@
           <span class="lock" aria-hidden="true">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="15" r="1.25" fill="currentColor"/></svg>
           </span>
-          <span><strong>오디오를 서버에 올리지 않습니다</strong>모델 파일만 첫 사용 때 내려받습니다.</span>
+          <span><strong id="privacyTitle">오디오를 서버에 올리지 않습니다</strong><span id="privacyDetail">모델 파일만 첫 사용 때 내려받습니다.</span></span>
         </aside>
       </section>
 
@@ -262,7 +262,7 @@
         <div class="flow-item"><span class="flow-number">03</span><span class="flow-copy"><strong>텍스트 편집</strong><span>복사 또는 TXT 저장</span></span></div>
       </section>
     </main>
-    <footer><span class="footer-mark">소리받기 / Whisper Studio</span><span>음성 데이터는 이 브라우저에서 처리됩니다. 모델 파일은 Hugging Face에서 내려받아 브라우저 캐시에 저장됩니다.</span></footer>
+    <footer><span class="footer-mark">소리받기 / Whisper Studio</span><span id="privacyNote">음성 데이터는 이 브라우저에서 처리됩니다. 모델 파일은 Hugging Face에서 내려받아 브라우저 캐시에 저장됩니다.</span></footer>
   </div>
   <script type="module">
     const $ = (id) => document.getElementById(id);
@@ -283,6 +283,7 @@
     const languageSelect = $("languageSelect");
     const engineLabel = $("engineLabel");
     const engineCopy = $("engineCopy");
+    const windowsServerMode = ["localhost", "127.0.0.1"].includes(window.location.hostname);
     let selectedFile = null;
     let recorder = null;
     let recordedChunks = [];
@@ -421,23 +422,40 @@
       $("runLabel").textContent = "모델 준비 중…";
       progressWrap.classList.add("visible");
       setProgress(0, "오디오 읽는 중…");
-      setStatus("브라우저에서 오디오를 준비하고 있습니다.");
+      setStatus(windowsServerMode ? "이 Windows PC의 로컬 GPU 서버로 전송하고 있습니다." : "브라우저에서 오디오를 준비하고 있습니다.");
       try {
-        const decoded = await decodeTo16k(selectedFile);
-        const pipe = await getPipeline();
-        $("runLabel").textContent = "전사 중…";
-        setProgress(0, "Whisper가 음성을 듣고 있습니다…");
-        const language = languageSelect.value;
-        const options = { chunk_length_s: 30, stride_length_s: 5 };
-        if (language) options.language = language;
-        const output = await pipe(decoded.audio, options);
-        transcript.value = (output && output.text ? output.text : "").trim();
-        enableResultActions();
-        const durationText = formatTime(decoded.duration);
-        $("resultHint").textContent = (pipelineDevice || "로컬") + " · " + durationText + " 오디오";
-        setProgress(100, "전사 완료");
-        setStatus("전사가 끝났습니다. 결과를 수정하거나 TXT로 저장하세요.", "success");
-        transcript.focus();
+        if (windowsServerMode) {
+          const form = new FormData();
+          form.append("file", selectedFile);
+          form.append("language", languageSelect.value);
+          setProgress(12, "Windows A4000에서 Whisper Large v3 실행 중…");
+          $("runLabel").textContent = "전사 중…";
+          const response = await fetch("/api/transcribe", { method: "POST", body: form });
+          const output = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(output.detail || "Windows STT 서버 요청이 실패했습니다.");
+          transcript.value = (output.text || "").trim();
+          enableResultActions();
+          $("resultHint").textContent = "Windows A4000 GPU · " + formatTime(output.duration) + " 오디오";
+          setProgress(100, "Windows GPU 전사 완료");
+          setStatus("Windows PC에서 전사가 끝났습니다. 결과를 수정하거나 TXT로 저장하세요.", "success");
+          transcript.focus();
+        } else {
+          const decoded = await decodeTo16k(selectedFile);
+          const pipe = await getPipeline();
+          $("runLabel").textContent = "전사 중…";
+          setProgress(0, "Whisper가 음성을 듣고 있습니다…");
+          const language = languageSelect.value;
+          const options = { chunk_length_s: 30, stride_length_s: 5 };
+          if (language) options.language = language;
+          const output = await pipe(decoded.audio, options);
+          transcript.value = (output && output.text ? output.text : "").trim();
+          enableResultActions();
+          const durationText = formatTime(decoded.duration);
+          $("resultHint").textContent = (pipelineDevice || "로컬") + " · " + durationText + " 오디오";
+          setProgress(100, "전사 완료");
+          setStatus("전사가 끝났습니다. 결과를 수정하거나 TXT로 저장하세요.", "success");
+          transcript.focus();
+        }
       } catch (error) {
         pipelinePromise = null;
         setStatus("전사에 실패했습니다: " + (error && error.message ? error.message : "오디오 형식을 확인해 주세요."), "error");
@@ -542,7 +560,24 @@
         setStatus("마이크를 사용할 수 없습니다. 브라우저 권한과 입력 장치를 확인해 주세요.", "error");
       }
     });
-    if (navigator.gpu) {
+    if (windowsServerMode) {
+      modelSelect.innerHTML = '<option value="large-v3" selected>Large v3 · Windows A4000 GPU</option>';
+      modelSelect.disabled = true;
+      $("privacyTitle").textContent = "오디오는 이 Windows PC에서 처리됩니다";
+      $("privacyDetail").textContent = "모델은 처음 실행할 때 내려받아 이 PC에 저장됩니다.";
+      $("privacyNote").textContent = "오디오와 Whisper 모델은 이 Windows PC에서 처리·저장됩니다. 서버는 127.0.0.1에서만 열립니다.";
+      engineLabel.textContent = "Windows A4000 GPU 서버";
+      engineCopy.textContent = "Whisper 모델은 이 PC의 models 폴더에 저장됩니다. 음성 파일은 이 PC 안에서 처리됩니다.";
+      fetch("/api/health", { cache: "no-store" }).then(async (response) => {
+        if (!response.ok) throw new Error("서버 상태를 확인할 수 없습니다.");
+        return response.json();
+      }).then((health) => {
+        engineLabel.textContent = health.device + " · 로컬 서버 준비 완료";
+      }).catch(() => {
+        engineLabel.textContent = "Windows STT 서버 연결 실패";
+        engineCopy.textContent = "start-windows.bat을 실행한 뒤 이 페이지를 새로고침하세요.";
+      });
+    } else if (navigator.gpu) {
       engineLabel.textContent = "WebGPU 사용 가능";
       engineCopy.textContent = "A4000 GPU를 사용할 수 있으면 브라우저에서 Whisper를 가속합니다.";
     } else {
