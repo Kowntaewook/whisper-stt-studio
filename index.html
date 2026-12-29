@@ -6,13 +6,21 @@
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
   <meta name="description" content="Whisper 음성 인식을 브라우저에서 실행하는 한국어 받아쓰기 도구">
-  <meta name="theme-color" content="#f3f2ec">
+  <meta name="theme-color" content="#edf2ed">
   <title>소리받기 — 로컬 Whisper 음성 인식</title>
   <style>
+    @font-face { font-family: "IBM Plex Sans KR"; font-style: normal; font-weight: 400; font-display: swap; src: url("assets/fonts/ibm-plex-sans-kr-400-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+    @font-face { font-family: "IBM Plex Sans KR"; font-style: normal; font-weight: 400; font-display: swap; src: url("assets/fonts/ibm-plex-sans-kr-400-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "IBM Plex Sans KR"; font-style: normal; font-weight: 500; font-display: swap; src: url("assets/fonts/ibm-plex-sans-kr-500-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+    @font-face { font-family: "IBM Plex Sans KR"; font-style: normal; font-weight: 500; font-display: swap; src: url("assets/fonts/ibm-plex-sans-kr-500-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "IBM Plex Sans KR"; font-style: normal; font-weight: 600; font-display: swap; src: url("assets/fonts/ibm-plex-sans-kr-600-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+    @font-face { font-family: "IBM Plex Sans KR"; font-style: normal; font-weight: 600; font-display: swap; src: url("assets/fonts/ibm-plex-sans-kr-600-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "IBM Plex Sans KR"; font-style: normal; font-weight: 700; font-display: swap; src: url("assets/fonts/ibm-plex-sans-kr-700-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+    @font-face { font-family: "IBM Plex Sans KR"; font-style: normal; font-weight: 700; font-display: swap; src: url("assets/fonts/ibm-plex-sans-kr-700-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
     :root {
       color-scheme: light;
-      --paper: #f3f2ec;
-      --card: #fffefa;
+      --paper: #edf2ed;
+      --card: #ffffff;
       --ink: #17231e;
       --muted: #5e6a60;
       --line: #dce1d8;
@@ -21,7 +29,7 @@
       --blue: #335fe8;
       --red: #a94339;
       --shadow: 0 18px 50px rgba(26, 43, 31, .08);
-      font-family: Inter, "Noto Sans KR", "Apple SD Gothic Neo", system-ui, sans-serif;
+      font-family: "IBM Plex Sans KR", "Noto Sans KR", "Apple SD Gothic Neo", system-ui, sans-serif;
     }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--paper); color: var(--ink); }
@@ -37,8 +45,7 @@
     .top-meta { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
     .live-dot { width: 7px; height: 7px; border-radius: 50%; background: #67b342; box-shadow: 0 0 0 4px rgba(103,179,66,.12); }
     .hero { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 24px; align-items: end; padding: 42px 0 28px; }
-    .eyebrow { display: inline-flex; align-items: center; gap: 8px; color: var(--green-deep); font-size: 12px; letter-spacing: .13em; font-weight: 800; text-transform: uppercase; }
-    h1 { margin: 12px 0 10px; max-width: 760px; font-size: clamp(34px,5vw,58px); line-height: 1.02; letter-spacing: -.065em; font-weight: 760; }
+    h1 { margin: 0 0 10px; max-width: 760px; font-size: clamp(34px,5vw,58px); line-height: 1.02; letter-spacing: -.04em; font-weight: 760; }
     .hero-copy { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.7; }
     .privacy-card { display: flex; align-items: center; gap: 12px; padding: 13px 16px; border: 1px solid var(--line); border-radius: 15px; background: rgba(255,254,250,.72); color: var(--muted); font-size: 12px; line-height: 1.45; }
     .privacy-card strong { display: block; color: var(--ink); font-size: 12px; margin-bottom: 2px; }
@@ -76,8 +83,7 @@
     .icon-button:hover { color: var(--ink); background: #f5f6f1; }
     .recording-line { display: none; align-items: center; gap: 8px; margin-top: 13px; color: var(--red); font-size: 12px; font-weight: 650; }
     .recording-line.visible { display: flex; }
-    .record-dot { width: 8px; height: 8px; border-radius: 50%; background: #d95448; animation: pulse 1.2s infinite; }
-    @keyframes pulse { 50% { opacity: .32; transform: scale(.72); } }
+    .record-dot { width: 8px; height: 8px; border-radius: 50%; background: #d95448; }
     .settings-panel { padding: 22px; display: flex; flex-direction: column; }
     .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .field-label { display: block; margin-bottom: 7px; color: var(--muted); font-size: 12px; font-weight: 700; }
@@ -100,17 +106,18 @@
     .small-btn:hover { background: #f5f7f1; }
     .small-btn:disabled { opacity: .42; cursor: not-allowed; }
     .transcript { display: block; width: 100%; min-height: 185px; margin-top: 15px; padding: 16px; resize: vertical; border: 1px solid var(--line); border-radius: 14px; background: #fcfcf8; color: var(--ink); font-size: 14px; line-height: 1.8; }
-    .transcript::placeholder { color: #a2aaa1; }
+    .transcript::placeholder { color: var(--muted); opacity: 1; }
     .result-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 9px; color: #657066; font-size: 12px; }
     .status { min-height: 18px; margin-top: 11px; color: var(--muted); font-size: 12px; line-height: 1.5; }
     .status.error { color: var(--red); }
     .status.success { color: var(--green-deep); }
     .flow { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin-top: 18px; }
     .flow-item { display: flex; align-items: center; gap: 10px; padding: 13px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,254,250,.65); }
-    .flow-number { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 9px; background: var(--ink); color: var(--green); font-size: 10px; font-weight: 800; }
+    .flow-number { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 9px; background: var(--ink); color: var(--green); font-size: 11px; font-weight: 800; }
     .flow-copy strong { display: block; font-size: 11px; }
-    .flow-copy span { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; }
-    footer { display: flex; justify-content: space-between; gap: 20px; margin-top: 25px; padding-top: 17px; border-top: 1px solid rgba(23,35,30,.12); color: var(--muted); font-size: 10px; line-height: 1.6; }
+    .flow-copy span { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+    footer { display: flex; justify-content: space-between; gap: 20px; margin-top: 25px; padding-top: 17px; border-top: 1px solid rgba(23,35,30,.12); color: var(--muted); font-size: 11px; line-height: 1.6; }
+    .brand-subtitle { font-weight: 500; color: var(--muted); }
     .footer-mark { color: var(--ink); font-weight: 750; }
     @media (max-width: 800px) {
       .shell { padding: 0 20px 28px; }
@@ -145,7 +152,7 @@
     <header class="topbar">
       <a class="brand" href="#" aria-label="소리받기 홈">
         <span class="brand-mark" aria-hidden="true">소리</span>
-        <span>소리받기 <span style="font-weight:500;color:#7c867e">/ Whisper Studio</span></span>
+        <span>소리받기 <span class="brand-subtitle">/ Whisper Studio</span></span>
       </a>
       <div class="top-meta"><span class="live-dot" aria-hidden="true"></span><span>브라우저 로컬 처리</span></div>
     </header>
@@ -153,7 +160,6 @@
     <main>
       <section class="hero" aria-labelledby="page-title">
         <div>
-          <div class="eyebrow"><span aria-hidden="true">✳</span> PRIVATE BY DESIGN · WHISPER STT</div>
           <h1 id="page-title">음성을 텍스트로,<br>내 기기 안에서.</h1>
           <p class="hero-copy">오디오를 올리거나 녹음하세요. Whisper 모델이 브라우저에서 받아쓰고,<br class="desktop-break"> 결과는 바로 편집하고 내려받을 수 있습니다.</p>
         </div>
